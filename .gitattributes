@@ -1,0 +1,9 @@
+* text=auto
+
+# Jupyter notebooks are JSON; treat as text for diffs
+*.ipynb text eol=lf
+
+# Common Windows scripts keep CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf

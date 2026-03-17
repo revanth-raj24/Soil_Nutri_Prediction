@@ -1,0 +1,132 @@
+project:
+  name: "soil-nutrients-v1"
+  random_seed: 42
+
+# ---------------------------------------------------------------------------
+# GPU Acceleration
+# ---------------------------------------------------------------------------
+# Set enabled: true to use CUDA GPUs.  The pipeline detects hardware at
+# runtime and falls back to CPU automatically if no GPU is found.
+#
+# Per-model flags (only take effect when enabled: true AND CUDA is present):
+#   lgbm_gpu  — LightGBM  device='gpu'
+#   xgb_gpu   — XGBoost   device='cuda'  (or tree_method='gpu_hist' for xgb<2.0)
+#   rf_gpu    — RandomForest via RAPIDS cuML (requires separate cuML install)
+#               Falls back to sklearn CPU if cuML is not installed.
+#
+# Cross-validation: when any GPU model is active, CV uses n_jobs=1 (single
+# process) to avoid CUDA context conflicts across worker processes.
+# ---------------------------------------------------------------------------
+gpu:
+  enabled: true
+  lgbm_gpu: true
+  xgb_gpu: true
+  rf_gpu: true
+
+data:
+  raw_path: "data/raw/File1_220K.xlsx"
+  nutrients:
+    - name: "n"
+      unit: "kg/ha"
+      low: 150
+      high: 450
+      low_advice: "Apply full fertiliser dose urgently"
+      medium_advice: "Apply normal fertiliser dose"
+      high_advice: "Reduce or skip fertiliser — soil is rich"
+    - name: "p2o5"
+      unit: "kg/ha"
+      low: 25
+      high: 75
+      low_advice: "Apply phosphorus fertiliser urgently"
+      medium_advice: "Apply standard phosphorus dose"
+      high_advice: "Skip phosphorus application this season"
+    - name: "k"
+      unit: "kg/ha"
+      low: 100
+      high: 280
+      low_advice: "Apply potassium fertiliser urgently"
+      medium_advice: "Apply standard potassium dose"
+      high_advice: "No potassium application needed"
+    - name: "oc"
+      unit: "%"
+      low: 0.5
+      high: 1.5
+      low_advice: "Add organic matter or compost urgently"
+      medium_advice: "Maintain organic matter with compost"
+      high_advice: "Excellent organic carbon — maintain practices"
+    - name: "ca"
+      unit: "meq/100g"
+      low: 2
+      high: 10
+      low_advice: "Apply lime or gypsum to raise calcium"
+      medium_advice: "Calcium levels adequate — monitor annually"
+      high_advice: "High calcium — check pH balance"
+    - name: "mg"
+      unit: "meq/100g"
+      low: 0.5
+      high: 2
+      low_advice: "Apply magnesium sulphate (Epsom salt)"
+      medium_advice: "Magnesium adequate — maintain"
+      high_advice: "High magnesium — check Ca:Mg ratio"
+    - name: "s"
+      unit: "ppm"
+      low: 10
+      high: 40
+      low_advice: "Apply sulphur fertiliser"
+      medium_advice: "Sulphur adequate — standard management"
+      high_advice: "High sulphur — no application needed"
+    - name: "fe"
+      unit: "ppm"
+      low: 4.5
+      high: 10
+      low_advice: "Apply chelated iron fertiliser"
+      medium_advice: "Iron adequate — maintain soil pH"
+      high_advice: "High iron — check for toxicity symptoms"
+    - name: "mn"
+      unit: "ppm"
+      low: 2
+      high: 10
+      low_advice: "Apply manganese sulphate"
+      medium_advice: "Manganese adequate"
+      high_advice: "High manganese — check soil pH (raise if acidic)"
+    - name: "zn"
+      unit: "ppm"
+      low: 0.6
+      high: 2
+      low_advice: "Apply zinc sulphate fertiliser"
+      medium_advice: "Zinc adequate — standard management"
+      high_advice: "High zinc — avoid zinc-containing products"
+    - name: "cu"
+      unit: "ppm"
+      low: 0.2
+      high: 0.8
+      low_advice: "Apply copper sulphate fertiliser"
+      medium_advice: "Copper adequate"
+      high_advice: "High copper — potential toxicity risk, do not apply"
+    - name: "b"
+      unit: "ppm"
+      low: 0.5
+      high: 1
+      low_advice: "Apply borax or boric acid fertiliser"
+      medium_advice: "Boron adequate — standard management"
+      high_advice: "High boron — toxic at excess, avoid application"
+  test_size: 0.2
+  max_samples: 50000
+
+preprocessing:
+  apply_snv: true
+  apply_savgol: true
+  savgol_window: 5
+  savgol_polyorder: 2
+  savgol_deriv: 1
+  apply_standard_scaler: true
+
+evaluation:
+  target_r2_min: 0.70
+  target_r2_ideal: 0.75
+  cv_folds: 5
+
+paths:
+  models_dir: "models/saved_models"
+  figures_dir: "reports/figures"
+  notebook_figures_dir: "reports/figures/notebook"

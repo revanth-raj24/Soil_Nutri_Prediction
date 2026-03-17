@@ -1,0 +1,36 @@
+# Core ML & data
+numpy
+pandas
+scikit-learn
+scipy
+lightgbm
+xgboost
+joblib
+
+# Visualisation
+matplotlib
+seaborn
+
+# Config & serialisation
+pyyaml
+openpyxl
+
+# Jupyter
+notebook
+ipykernel
+
+# ---------------------------------------------------------------------------
+# GPU acceleration (optional)
+# ---------------------------------------------------------------------------
+# LightGBM GPU and XGBoost GPU work out-of-the-box on any CUDA machine once
+# the packages above are installed.  No extra pip installs are needed.
+#
+# RandomForest GPU requires RAPIDS cuML.  Install via conda (recommended):
+#
+#   conda install -c rapidsai -c conda-forge -c nvidia \
+#       cuml=24.10 python=3.11 cuda-version=12.0
+#
+# Or see: https://rapids.ai/start.html for the selector tool.
+# cuML is NOT listed here as a pip dependency because it requires conda and
+# a specific CUDA toolkit version.
+# ---------------------------------------------------------------------------

@@ -1,0 +1,66 @@
+# Python bytecode / caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+.nox/
+.tox/
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+env/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.swo
+*.tmp
+*.bak
+.vscode/
+.idea/
+
+# Build artifacts
+build/
+dist/
+*.egg-info/
+
+# ML artifacts / outputs (keep code + configs, ignore generated)
+**/models/saved_models/*
+!**/models/saved_models/.gitkeep
+**/*.joblib
+**/*.pkl
+**/*.pickle
+
+# Data (raw + processed are typically not versioned)
+**/data/raw/*
+!**/data/raw/.gitkeep
+**/data/processed/*
+!**/data/processed/.gitkeep
+**/*.xlsx
+**/*.xls
+**/*.parquet
+
+# Reports / figures (generated)
+**/reports/figures/*
+!**/reports/figures/.gitkeep
+**/reports/predictions*.csv
+**/reports/*.csv
+
+# Allow committing folder placeholders inside ignored dirs
+!**/.gitkeep
+!**/README.md
+
+# Claude collaboration file — never commit
+CLAUDE.md
+**/CLAUDE.md
