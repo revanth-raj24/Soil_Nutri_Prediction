@@ -61,6 +61,18 @@ dist/
 !**/.gitkeep
 !**/README.md
 
-# Claude collaboration file — never commit
+# AI / internal development tools — never commit
 CLAUDE.md
 **/CLAUDE.md
+internal_tools/
+**/internal_tools/
+
+# Environment & secrets
+.env
+.env.*
+*.env
+
+# Log files
+*.log
+*.log.*
+logs/

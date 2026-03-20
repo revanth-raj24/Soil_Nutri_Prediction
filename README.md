@@ -28,23 +28,23 @@ Three models are trained and compared automatically per nutrient (LightGBM, XGBo
 ## Project Structure
 
 ```
-soil-nutrients-v1/
 ├── data/
-│   └── raw/                         ← place your CSV/Excel file here
+│   └── raw/                   ← place your CSV/Excel training file here
 ├── models/
-│   └── saved_models/                ← one .joblib pipeline per nutrient
+│   └── saved_models/          ← one .joblib pipeline per nutrient
 ├── reports/
-│   └── figures/                     ← all plots saved here
+│   └── figures/               ← all training visualisations
 ├── notebooks/
 │   └── 01_eda_and_exploration.ipynb
 ├── src/
 │   ├── data_loader.py
 │   ├── preprocessing.py
 │   ├── models.py
-│   ├── train.py
+│   ├── gpu_utils.py
 │   └── visualise.py
 ├── configs/
 │   └── config.yaml
+├── train.py
 ├── predict.py
 ├── requirements.txt
 └── README.md
@@ -57,7 +57,6 @@ soil-nutrients-v1/
 ### Mac / Linux
 
 ```bash
-cd soil-nutrients-v1
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
@@ -66,7 +65,6 @@ pip install -r requirements.txt
 ### Windows
 
 ```cmd
-cd soil-nutrients-v1
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
@@ -82,22 +80,29 @@ Copy your CSV or Excel file into `data/raw/`. The file must contain:
 - **Spectral columns** — pattern like `a(700nm)`, `G(560nm)`, `J(705nmn)` (any letter prefix, wavelength number, with or without `nm`/`NM`/`Nm` suffix — all normalised automatically)
 - **Nutrient columns** — named: `n`, `p2o5`, `k`, `oc`, `ca`, `mg`, `s`, `fe`, `mn`, `zn`, `cu`, `b` (or common variants)
 
-### 2. Edit `predict.py` (top of file only)
+### 2. Set your file paths
 
+Edit **`train.py`** (top of file):
 ```python
-TRAINING_FILE = "data/raw/your_training_file.csv"   # ← your file
-INPUT_FILE    = "data/raw/your_training_file.csv"   # ← file to predict on
+TRAINING_FILE = "data/raw/your_training_file.csv"   # ← labelled training data
 ```
 
-### 3. Run
+Edit **`predict.py`** (top of file):
+```python
+INPUT_FILE = "data/raw/your_test_file.csv"   # ← file to predict on
+```
+
+### 3. Train then predict
 
 **Mac/Linux:**
 ```bash
-python3 predict.py
+python3 train.py      # train models (run once per dataset)
+python3 predict.py    # generate predictions
 ```
 
 **Windows:**
 ```cmd
+python train.py
 python predict.py
 ```
 
@@ -157,8 +162,8 @@ Thresholds and advice strings for all 12 nutrients are defined in `configs/confi
 ## Changing the Training File
 
 1. Copy your new file to `data/raw/`
-2. Update `TRAINING_FILE` at the top of `predict.py`
-3. Re-run `python3 predict.py`
+2. Update `TRAINING_FILE` at the top of `train.py`
+3. Re-run `python3 train.py`
 
 Saved models are overwritten automatically.
 
@@ -168,7 +173,7 @@ Saved models are overwritten automatically.
 
 | Problem | Solution |
 |---------|----------|
-| `FileNotFoundError: Training file not found` | Check `TRAINING_FILE` path; ensure you are in `soil-nutrients-v1/` |
+| `FileNotFoundError: Training file not found` | Check `TRAINING_FILE` path in `train.py`; run from the project root directory |
 | `No spectral columns found` | Check column names match pattern `x(NNNnm)`; try running on a sample row first |
 | `No nutrient columns found` | Rename nutrient columns to `n`, `p2o5`, `k`, etc. |
 | Low R² (below 0.70) | Check for outliers, verify spectral columns are correct, collect more samples |
@@ -189,8 +194,4 @@ Applied in this fixed order:
 
 No PCA. All 21 spectral bands are used directly.
 
----
 
-## Milestone 2 (Not Yet Built)
-
-Milestone 2 will cover Raspberry Pi deployment: model selection for ARM, memory optimisation for 12 simultaneous models, and on-device prediction. Will be built after Milestone 1 is confirmed working with real data.

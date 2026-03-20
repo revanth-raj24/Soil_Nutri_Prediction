@@ -79,7 +79,7 @@ _NUTRIENT_ALIASES: dict[str, list[str]] = {
     "p2o5": ["p2o5", "p", "phosphorus", "p2o5(kg/ha)", "p2o5_kg_ha"],
     "k":    ["k", "potassium", "k(kg/ha)", "k_kg_ha", "k(kgha)"],
     "oc":   ["oc", "organic_carbon", "organiccarbon", "oc(%)", "oc_pct"],
-    "ca":   ["ca", "calcium", "ca(meq/100g)", "ca_meq_100g"],
+    "ca":   ["ca", "calcium", "ca(meq/100)", "ca_meq_100"],
     "mg":   ["mg", "magnesium", "mg(meq/100g)", "mg_meq_100g"],
     "s":    ["s", "sulphur", "sulfur", "s(kg/ha)", "s_kg_ha", "s(ppm)", "s_ppm", "sulphur(ppm)", "sulfur(ppm)"],
     "fe":   ["fe", "iron", "fe(ppm)", "fe_ppm"],

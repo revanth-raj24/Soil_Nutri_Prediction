@@ -1,23 +1,36 @@
 """
-train.py
-Cross-validated training, leaderboard printing, best-model selection,
-and pipeline saving. Training time is recorded per model per nutrient.
+train.py — Train and save soil nutrient prediction models.
 
-GPU note: when any GPU model is active, cross_val_score uses n_jobs=1 to
-prevent multiple worker processes from fighting over the same CUDA context.
+USAGE:
+  1. Set TRAINING_FILE to your labelled CSV/Excel with spectral + nutrient columns.
+  2. Run: python3 train.py
+
+The script will:
+  - Train 3 models per nutrient, print leaderboard, auto-select best
+  - Save fitted pipelines to models/saved_models/{nutrient}_pipeline.joblib
+  - Save training figures to reports/figures/
 """
 
+import sys
 import time
-import numpy as np
-import joblib
-from pathlib import Path
+import warnings
+warnings.filterwarnings("ignore")
 
-from sklearn.model_selection import KFold, cross_val_score
+import joblib
+import numpy as np
+from pathlib import Path
+from sklearn.model_selection import KFold, cross_val_score, train_test_split
 from sklearn.metrics import r2_score, mean_squared_error, mean_absolute_error
 
-from src.models import get_models, get_feature_importances
+from src.data_loader   import load_config, load_data, detect_spectral_columns, detect_nutrient_columns
+from src.models        import get_models, get_feature_importances
 from src.preprocessing import fit_transform_spectral
-from src.gpu_utils import get_gpu_config, log_gpu_status
+from src.gpu_utils     import get_gpu_config, log_gpu_status
+from src.visualise     import save_all_figures
+
+# ─── USER SETTINGS ───────────────────────────────────────────────────────────
+TRAINING_FILE = "data/raw/input with Bidar,UP,kar,TN,kerala,guj-17-3-2026train.xlsx"   # ← change to your labelled file
+# ─────────────────────────────────────────────────────────────────────────────
 
 
 # ---------------------------------------------------------------------------
@@ -35,15 +48,6 @@ def _fmt_time(seconds: float) -> str:
 
 def _rmse(y_true, y_pred) -> float:
     return float(np.sqrt(mean_squared_error(y_true, y_pred)))
-
-
-def _classify_nutrient(value: float, low: float, high: float) -> str:
-    """Return LOW / MEDIUM / HIGH classification string."""
-    if value < low:
-        return "LOW"
-    elif value >= high:
-        return "HIGH"
-    return "MEDIUM"
 
 
 # ---------------------------------------------------------------------------
@@ -75,10 +79,29 @@ def train_nutrient(
     r2_ideal = eval_cfg.get("target_r2_ideal", 0.75)
     seed     = cfg.get("project", {}).get("random_seed", 42)
 
-    # Resolve GPU config once per nutrient call (cheap; cached by hardware probe)
+    # Drop rows where the target nutrient label is NaN (affects some nutrients
+    # like ZN whose column is sparsely populated in the raw data).
+    train_valid = ~np.isnan(y_train)
+    test_valid  = ~np.isnan(y_test)
+    n_train_dropped = int(np.sum(~train_valid))
+    n_test_dropped  = int(np.sum(~test_valid))
+    if n_train_dropped or n_test_dropped:
+        print(
+            f"  [INFO] '{nutrient}': dropped {n_train_dropped} train row(s) and "
+            f"{n_test_dropped} test row(s) with NaN labels."
+        )
+    X_train_raw = X_train_raw[train_valid]
+    y_train     = y_train[train_valid]
+    X_test_raw  = X_test_raw[test_valid]
+    y_test      = y_test[test_valid]
+
+    if len(y_train) == 0:
+        raise RuntimeError(
+            f"No valid (non-NaN) training samples for nutrient '{nutrient}'."
+        )
+
     gpu_config = get_gpu_config(cfg)
 
-    # Fit preprocessing once per nutrient (shared across models)
     X_train_proc, X_test_proc, prep_pipeline = fit_transform_spectral(
         X_train_raw, X_test_raw, cfg
     )
@@ -95,7 +118,6 @@ def train_nutrient(
 
     for model_name, model in models.items():
         try:
-            # ----- Cross-validation -----
             t0_cv = time.perf_counter()
             cv_scores = cross_val_score(
                 model, X_train_proc, y_train,
@@ -106,7 +128,6 @@ def train_nutrient(
             cv_r2  = float(np.mean(cv_scores))
             cv_std = float(np.std(cv_scores))
 
-            # ----- Final fit on full train set -----
             t0_fit = time.perf_counter()
             model.fit(X_train_proc, y_train)
             fit_time = time.perf_counter() - t0_fit
@@ -114,7 +135,6 @@ def train_nutrient(
             total_time = cv_time + fit_time
             training_times[model_name] = total_time
 
-            # ----- Test evaluation -----
             y_pred    = model.predict(X_test_proc)
             test_r2   = float(r2_score(y_test, y_pred))
             test_rmse = _rmse(y_test, y_pred)
@@ -138,11 +158,9 @@ def train_nutrient(
     if not leaderboard:
         raise RuntimeError(f"All models failed for nutrient '{nutrient}'.")
 
-    # Sort by Test R² descending
     leaderboard.sort(key=lambda r: r["test_r2"], reverse=True)
     best = leaderboard[0]
 
-    # ----- Print leaderboard -----
     print(f"\n  {'Model':<14} {'CV R²':>7} {'CV±':>6} {'Test R²':>8} {'RMSE':>9} {'MAE':>9} {'Train Time':>11}")
     print(f"  {'-'*14} {'-'*7} {'-'*6} {'-'*8} {'-'*9} {'-'*9} {'-'*11}")
     for row in leaderboard:
@@ -158,7 +176,6 @@ def train_nutrient(
             f"{marker}"
         )
 
-    # ----- Warnings -----
     if best["test_r2"] < r2_min:
         print(
             f"\n  ⚠️  WARNING: Best Test R² = {best['test_r2']:.4f} is below target {r2_min}.\n"
@@ -166,17 +183,15 @@ def train_nutrient(
             "    • Check for outliers or data quality issues\n"
             "    • Verify spectral column detection is correct\n"
             "    • Try collecting more training samples\n"
-            "    • Consider tuning hyperparameters in models.py"
+            "    • Consider tuning hyperparameters in src/models.py"
         )
     elif best["test_r2"] < r2_ideal:
         print(
             f"\n  ℹ️  Note: Test R² = {best['test_r2']:.4f} meets minimum but is below ideal {r2_ideal}."
         )
 
-    # ----- Feature importances -----
     importances = get_feature_importances(best["_model_obj"], feature_names)
 
-    # ----- Std collapse check -----
     best_model_obj = best["_model_obj"]
     y_pred_all = best_model_obj.predict(X_test_proc)
     pred_std   = float(np.std(y_pred_all))
@@ -192,22 +207,22 @@ def train_nutrient(
         )
 
     return {
-        "leaderboard":       leaderboard,
-        "best_model_name":   best["model"],
-        "best_model":        best["_model_obj"],
-        "best_pipeline":     prep_pipeline,
-        "best_test_r2":      best["test_r2"],
-        "best_test_rmse":    best["test_rmse"],
-        "best_test_mae":     best["test_mae"],
+        "leaderboard":         leaderboard,
+        "best_model_name":     best["model"],
+        "best_model":          best["_model_obj"],
+        "best_pipeline":       prep_pipeline,
+        "best_test_r2":        best["test_r2"],
+        "best_test_rmse":      best["test_rmse"],
+        "best_test_mae":       best["test_mae"],
         "feature_importances": importances,
-        "training_times":    training_times,
-        "X_test_proc":       X_test_proc,
-        "y_pred_test":       y_pred_all,
+        "training_times":      training_times,
+        "X_test_proc":         X_test_proc,
+        "y_pred_test":         y_pred_all,
     }
 
 
 # ---------------------------------------------------------------------------
-# Pipeline saving
+# Pipeline save / load  (used by predict.py)
 # ---------------------------------------------------------------------------
 
 def save_pipeline(
@@ -216,10 +231,7 @@ def save_pipeline(
     model,
     models_dir: str = "models/saved_models",
 ) -> str:
-    """
-    Save {preprocessing_pipeline, model} as a single dict to joblib.
-    Returns saved file path.
-    """
+    """Save {preprocessing_pipeline, model} as a single dict to joblib. Returns path."""
     out_dir = Path(models_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / f"{nutrient}_pipeline.joblib"
@@ -275,7 +287,6 @@ def run_training(
             )
             results[nutrient] = result
 
-            # Save pipeline
             saved_path = save_pipeline(
                 nutrient=nutrient,
                 preprocessing_pipeline=result["best_pipeline"],
@@ -285,7 +296,6 @@ def run_training(
             print(f"\n  ✅ Best model: {result['best_model_name']}  |  Test R²: {result['best_test_r2']:.4f}")
             print(f"  💾 Pipeline saved → {saved_path}")
 
-            # Print top 5 important bands
             top5 = result["feature_importances"][:5]
             print(f"  🔬 Top-5 spectral bands: {', '.join(f[0] for f in top5)}")
 
@@ -297,3 +307,124 @@ def run_training(
     print(f"{'='*65}\n")
 
     return results
+
+
+# ---------------------------------------------------------------------------
+# Summary
+# ---------------------------------------------------------------------------
+
+def print_summary(results: dict, cfg: dict):
+    """Print per-nutrient summary table after training."""
+    r2_min = cfg["evaluation"]["target_r2_min"]
+    print("\n" + "=" * 70)
+    print(f"  {'Nutrient':<10} {'Best Model':<14} {'Test R²':>8} {'RMSE':>9} {'MAE':>9}")
+    print(f"  {'-'*10} {'-'*14} {'-'*8} {'-'*9} {'-'*9}")
+    for nutrient, res in results.items():
+        flag = "" if res["best_test_r2"] >= r2_min else "  ⚠️"
+        print(
+            f"  {nutrient.upper():<10} "
+            f"{res['best_model_name']:<14} "
+            f"{res['best_test_r2']:>8.4f} "
+            f"{res['best_test_rmse']:>9.4f} "
+            f"{res['best_test_mae']:>9.4f}"
+            f"{flag}"
+        )
+    print("=" * 70)
+
+
+# ---------------------------------------------------------------------------
+# Entry point
+# ---------------------------------------------------------------------------
+
+def main():
+    t_start = time.perf_counter()
+    print("\n" + "=" * 70)
+    print("  SOIL NUTRIENT PREDICTION — Model Training")
+    print("=" * 70)
+
+    cfg = load_config("configs/config.yaml")
+    seed        = cfg["project"]["random_seed"]
+    test_size   = cfg["data"]["test_size"]
+    max_samp    = cfg["data"]["max_samples"]
+    figures_dir = cfg["paths"]["figures_dir"]
+
+    nutrient_names = [n["name"] for n in cfg["data"]["nutrients"]]
+
+    print(f"\n[1/4] Loading training data from '{TRAINING_FILE}'...")
+    df_train = load_data(TRAINING_FILE, max_samples=max_samp)
+
+    spectral_cols    = detect_spectral_columns(df_train)
+    nutrient_col_map = detect_nutrient_columns(df_train, nutrient_names)
+
+    if not spectral_cols:
+        print(
+            "\n[ERROR] No spectral columns found after normalisation.\n"
+            "Expected pattern: x(NNNnm) e.g. a(700nm), G(560nm), J(705nmn)\n"
+            "Please check your column names and re-run."
+        )
+        sys.exit(1)
+
+    if not nutrient_col_map:
+        print(
+            "\n[ERROR] No nutrient columns found in training data.\n"
+            "Expected names like: n, p2o5, k, oc, ca, mg, s, fe, mn, zn, cu, b\n"
+            "Please verify column names in your file."
+        )
+        sys.exit(1)
+
+    print(f"\n  ✅ Spectral columns detected ({len(spectral_cols)}): {spectral_cols}")
+    print(f"  ✅ Nutrient columns detected ({len(nutrient_col_map)}): {list(nutrient_col_map.keys())}")
+
+    print(f"\n[2/4] Splitting data  ({int((1-test_size)*100)}/{int(test_size*100)} train/test)...")
+    X = df_train[spectral_cols].values
+
+    y_dict = {
+        nutrient: df_train[col].values
+        for nutrient, col in nutrient_col_map.items()
+    }
+
+    all_idx = np.arange(len(df_train))
+    train_idx, test_idx = train_test_split(all_idx, test_size=test_size, random_state=seed)
+
+    X_train_raw = X[train_idx]
+    X_test_raw  = X[test_idx]
+
+    y_train_dict = {nut: y[train_idx] for nut, y in y_dict.items()}
+    y_test_dict  = {nut: y[test_idx]  for nut, y in y_dict.items()}
+
+    print(f"  Train: {len(train_idx):,} rows  |  Test: {len(test_idx):,} rows")
+
+    print(f"\n[3/4] Training models...")
+    results = run_training(
+        X_train_raw=X_train_raw,
+        X_test_raw=X_test_raw,
+        y_dict_train=y_train_dict,
+        y_dict_test=y_test_dict,
+        feature_names=spectral_cols,
+        cfg=cfg,
+    )
+
+    print_summary(results, cfg)
+
+    print(f"\n[4/4] Saving figures to '{figures_dir}/'...")
+    save_all_figures(
+        df=df_train,
+        spectral_cols=spectral_cols,
+        nutrient_col_map=nutrient_col_map,
+        results=results,
+        y_test_dict=y_test_dict,
+        figures_dir=figures_dir,
+    )
+
+    total_time = time.perf_counter() - t_start
+    mins = int(total_time // 60)
+    secs = total_time % 60
+    print(f"\n  ⏱️  Total training time: {mins}m {secs:.0f}s")
+    print("\n" + "=" * 70)
+    print("  Done. Pipelines saved to models/saved_models/")
+    print("  Run predict.py to generate predictions on new data.")
+    print("=" * 70 + "\n")
+
+
+if __name__ == "__main__":
+    main()

@@ -18,13 +18,13 @@ project:
 # process) to avoid CUDA context conflicts across worker processes.
 # ---------------------------------------------------------------------------
 gpu:
-  enabled: true
+  enabled: false
   lgbm_gpu: true
   xgb_gpu: true
   rf_gpu: true
 
 data:
-  raw_path: "data/raw/File1_220K.xlsx"
+  raw_path: "data/raw/input with Bidar,UP,kar,TN,kerala,guj-17-3-2026train.xlsx"
   nutrients:
     - name: "n"
       unit: "kg/ha"
