@@ -28,11 +28,11 @@ import joblib
 from sklearn.model_selection import KFold, cross_val_score, train_test_split
 from sklearn.metrics import r2_score, mean_squared_error, mean_absolute_error
 
-from src.models.models import get_models, get_feature_importances
-from src.features.preprocessing import fit_transform_spectral
-from src.utils.gpu_utils import get_gpu_config, log_gpu_status
-from src.data.data_loader import load_config, load_data, detect_spectral_columns, detect_nutrient_columns
-from src.utils.visualise import save_all_figures
+from src.models import get_models, get_feature_importances
+from src.preprocessing import fit_transform_spectral
+from src.gpu_utils import get_gpu_config, log_gpu_status
+from src.data_loader import load_config, load_data, detect_spectral_columns, detect_nutrient_columns
+from src.visualise import save_all_figures
 
 # ─── USER SETTINGS ───────────────────────────────────────────────────────────
 TRAINING_FILE = "data/raw/input with Bidar,UP,kar,TN,kerala,guj-17-3-2026train.xlsx"   # ← change to your file

@@ -24,8 +24,8 @@ import pandas as pd
 INPUT_FILE    = "data/raw/input with Bidar,UP,kar,TN,kerala,guj-17-3-2026 -test.xlsx"   # ← change to prediction target
 # ─────────────────────────────────────────────────────────────────────────────
 
-from src.data.data_loader import load_config, load_data, detect_spectral_columns, detect_nutrient_columns
-from src.models.train     import load_pipeline
+from src.data_loader import load_config, load_data, detect_spectral_columns, detect_nutrient_columns
+from src.train       import load_pipeline
 
 
 # ---------------------------------------------------------------------------

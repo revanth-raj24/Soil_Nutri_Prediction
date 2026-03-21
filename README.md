@@ -9,22 +9,25 @@ Traditional soil nutrient analysis is slow, expensive, and requires destructive 
 ## Folder Structure
 ```text
 project_root/
-├── src/
-│   ├── data/         # Data loading and feature mapping
-│   ├── features/     # Spectral signal preprocessing pipelines
-│   ├── models/       # Algorithm definitions and main training orchestrator
-│   └── utils/        # Visualisation and GPU acceleration scripts
+├── src/                  # Flattened modular source code
+│   ├── data_loader.py
+│   ├── preprocessing.py
+│   ├── models.py
+│   ├── train.py
+│   ├── gpu_utils.py
+│   └── visualise.py
 ├── data/
-│   └── raw/          # Input dataset directory
+│   └── raw/              # Input dataset directory
 ├── models/
-│   └── saved_models/ # Stored .joblib trained pipelines
+│   └── saved_models/     # Stored .joblib trained pipelines
 ├── reports/
-│   └── figures/      # Training performance graphs
-├── notebooks/        # Jupyter scratchpads for EDA
-├── configs/          # Hyperparameter and agronomic threshold configurations
-├── requirements.txt  # Python environment dependencies
-├── main.py           # Production inference entry point
-└── README.md         # Documentation
+│   └── figures/          # Training performance graphs
+├── notebooks/            # Jupyter scratchpads for EDA
+├── configs/              # Hyperparameter and agronomic threshold configurations
+├── requirements.txt      # Python environment dependencies
+├── setup_rpi.sh          # Setup script for Raspberry Pi 4B
+├── predict.py            # Production inference entry point (Edge)
+└── README.md             # Documentation
 ```
 
 ## Setup Instructions
@@ -41,7 +44,20 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-*(Note: For GPU acceleration, ensure your CUDA drivers correspond with your specific `xgboost` or RAPIDS `cuml` packages. GPU acceleration will automatically gracefully fallback to CPU if unavailable).*
+*(Note: For GPU acceleration on x86 machines, ensure your CUDA drivers correspond with your specific `xgboost` or RAPIDS packages).*
+
+### Raspberry Pi 4B Deployment
+To run this pipeline efficiently on a Raspberry Pi 4B (64-bit OS required):
+
+1. **Run the setup script**:
+   ```bash
+   ./setup_rpi.sh
+   ```
+   *This script automatically updates the system, installs required ARM compilers (`build-essential`, `gfortran`, `libopenblas-dev`), sets up your `.venv`, and compiles any heavy ML dependencies correctly for the RPi's architecture.*
+
+2. **Hardware Considerations**:
+   - `predict.py` operates sequentially on a per-nutrient basis. This effectively prevents the system from triggering OOM (Out Of Memory) exceptions on the 2GB or 4GB RPi models during edge inference.
+   - For training (`src/train.py`), it is heavily advised to swap onto an x86 machine or use the 8GB RPi4 model due to the parallel structure of LightGBM/XGBoost.
 
 ## Model Details
 The system utilizes an ensemble competitive approach per nutrient target:
@@ -57,11 +73,11 @@ Standard Normal Variate (SNV) → Savitzky-Golay 1st Derivative (Smoothing) → 
 ## How to Run Inference
 
 1. Store your target soil file (containing spectral bands) in `data/raw/`
-2. Open `main.py` and assign `INPUT_FILE` to your target file path.
+2. Open `predict.py` and assign `INPUT_FILE` to your target file path.
 3. Run the inference engine:
 ```bash
-python3 main.py
+python3 predict.py
 ```
 The resulting predictions and agronomic advice will be saved automatically to `reports/predictions.csv`.
 
-*(To retrain the models from scratch on new data, point `TRAINING_FILE` in `src/models/train.py` to your labeled dataset and run `python3 src/models/train.py` from the project root.)*
+*(To retrain the models from scratch on new data, point `TRAINING_FILE` in `src/train.py` to your labeled dataset and run `python3 -m src.train` from the project root.)*
